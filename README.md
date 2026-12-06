@@ -1,5 +1,13 @@
 # eu261-metar-engine
 
+<p>
+  <a href="https://www.npmjs.com/package/eu261-metar-engine"><img src="https://img.shields.io/npm/v/eu261-metar-engine?color=1f6feb" alt="npm version"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=eu261-metar-engine"><img src="https://img.shields.io/badge/MCP%20Registry-io.github.gsailing19%2Feu261--metar--engine-111827" alt="Official MCP Registry"></a>
+  <a href="https://github.com/gsailing19/eu261-metar-engine/actions"><img src="https://github.com/gsailing19/eu261-metar-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea043" alt="MIT License"></a>
+  <a href="https://cavoko.com"><img src="https://img.shields.io/badge/live-cavoko.com-d97706" alt="Live at cavoko.com"></a>
+</p>
+
 Zero-LLM, zero-PII, deterministic TypeScript compensation calculator for **Regulation (EC) No 261/2004**, **UK261**, and **Regulation (EU) 2026/2202**, paired with a free **NOAA AviationWeather + Iowa Environmental Mesonet (IEM ASOS)** historical METAR weather excuse auditor and **MCP Server (`eu261-mcp`)**.
 
 Built for [Cavoko](https://cavoko.com) under the MIT License.
@@ -15,7 +23,7 @@ Built for [Cavoko](https://cavoko.com) under the MIT License.
   - Decodes raw ICAO METAR winds, gusts, visibility (meters & statute miles), ceilings, RVR, and severe phenomena (`TS`, `FZRA`, `FG`, `+SN`, `VA`, `SQ`).
   - Automatically queries NOAA AviationWeather (<40h) and Iowa Environmental Mesonet ASOS (>40h, decades of archive) with polite 1.1s throttling.
 - **4-Language DIY Claim Letters (`en`, `de`, `es`, `pl`)**: Deterministic templates citing exact case law (`C-559/16 Bossen`, `C-452/13 Henning`, `C-402/07 Sturgeon`, `C-549/07 Wallentin-Hermann`) and raw METAR logs with zero PII collection.
-- **Built-in MCP Server (`eu261-mcp`)**: Connect Claude Desktop, Cursor, or any MCP host directly to deterministic EU261 + METAR tools.
+- **Built-in MCP Server (`eu261-mcp`)**: Listed in the Official MCP Registry (`io.github.gsailing19/eu261-metar-engine`). Connect **Grok Build**, **Grok Bot**, Claude Desktop, Cursor, Codex CLI, or any MCP host directly to deterministic EU261 + METAR tools.
 
 ## Quick Start
 
@@ -46,7 +54,17 @@ const letter = generateDiyClaimLetter({
 
 ## MCP Server (`eu261-mcp`)
 
-Run directly via `npx` (or from GitHub via `npx -y github:gsailing19/eu261-metar-engine`):
+Published on npm (`eu261-metar-engine`) and listed in the **Official MCP Registry** as `io.github.gsailing19/eu261-metar-engine`.
+
+### Grok Build / Codex CLI (`~/.grok/config.toml` or `~/.codex/config.toml`)
+
+```toml
+[mcp_servers.eu261]
+command = "npx"
+args = ["-y", "eu261-metar-engine"]
+```
+
+### Claude Desktop / Cursor / JSON MCP Hosts
 
 ```json
 {
