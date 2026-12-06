@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.gsailing19/eu261-metar-engine",
+  "title": "Cavoko EU261 & METAR Weather MCP",
+  "description": "Deterministic EU261, UK261 & EU 2026/2202 compensation calculator + NOAA/IEM METAR weather auditor.",
+  "websiteUrl": "https://cavoko.com",
+  "repository": {
+    "url": "https://github.com/gsailing19/eu261-metar-engine",
+    "source": "github"
+  },
+  "version": "0.1.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "eu261-metar-engine",
+      "version": "0.1.2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

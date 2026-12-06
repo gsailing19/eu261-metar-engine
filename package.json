@@ -1,13 +1,14 @@
 {
   "name": "eu261-metar-engine",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "mcpName": "io.github.gsailing19/eu261-metar-engine",
   "description": "Deterministic EU261, UK261 & Regulation (EU) 2026/2202 flight compensation engine + historical METAR weather excuse verifier + MCP server.",
   "license": "MIT",
   "author": "Cavoko Contributors <hello@cavoko.com>",
   "homepage": "https://cavoko.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gsailing19/eu261-metar-engine.git"
+    "url": "git+https://github.com/gsailing19/eu261-metar-engine.git"
   },
   "bugs": {
     "url": "https://github.com/gsailing19/eu261-metar-engine/issues"
@@ -30,7 +31,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "server.json"
   ],
   "keywords": [
     "eu261",

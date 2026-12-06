@@ -26,7 +26,7 @@ const SITE_BASE = process.env.CAVOKO_SITE_URL || "https://cavoko.com";
 export function createEu261McpServer(): McpServer {
   const server = new McpServer({
     name: "eu261-mcp",
-    version: "0.1.1",
+    version: "0.1.2",
   });
 
   server.tool(
