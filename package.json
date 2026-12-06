@@ -1,0 +1,64 @@
+{
+  "name": "eu261-metar-engine",
+  "version": "0.1.0",
+  "description": "Deterministic EU261, UK261 & Regulation (EU) 2026/2202 flight compensation engine + historical METAR weather excuse verifier + MCP server.",
+  "license": "MIT",
+  "author": "Cavoko Contributors <hello@cavoko.com>",
+  "homepage": "https://cavoko.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gsailing19/eu261-metar-engine.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gsailing19/eu261-metar-engine/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "eu261-mcp": "./dist/mcp/server.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "eu261",
+    "ec261",
+    "uk261",
+    "eu-2026-2202",
+    "flight-delay",
+    "compensation",
+    "metar",
+    "aviation-weather",
+    "mcp"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build && npm test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "mcp": "tsx src/mcp/server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
