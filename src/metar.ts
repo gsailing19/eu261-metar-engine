@@ -543,6 +543,8 @@ export interface FetchMetarOptions {
   skipThrottle?: boolean;
   /** Force a specific upstream provider */
   forceSource?: "NOAA_AWC" | "IEM_ASOS";
+  /** Upstream HTTP request timeout in milliseconds (default 8000ms) */
+  timeoutMs?: number;
 }
 
 function parseIemCsv(csvText: string): Array<{ validUtc: string; raw: string }> {
@@ -605,9 +607,19 @@ export async function fetchAirportMetarAudit(
   options: FetchMetarOptions = {}
 ): Promise<MetarAuditResult> {
   const ap = getAirport(airportCode);
-  const icao = (ap?.icao ?? airportCode.trim().toUpperCase()).slice(0, 4);
+  const icao = (ap?.icao ?? airportCode.trim().toUpperCase());
+  if (!/^[A-Z0-9]{4}$/.test(icao)) {
+    throw new Error(
+      `Invalid airport code "${airportCode}". Expected a known IATA code or 4-character ICAO identifier.`
+    );
+  }
   const fetchFn = options.fetchFn ?? globalThis.fetch;
   const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
+  const timeoutMs = Math.max(1000, Math.min(30_000, options.timeoutMs ?? 8000));
+  const createSignal = () =>
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
 
   const { start, end } = buildDateWindow(
     flightDateUtc,
@@ -630,6 +642,7 @@ export async function fetchAirportMetarAudit(
           "User-Agent": userAgent,
           Accept: "application/json",
         },
+        signal: createSignal(),
       });
       if (resp.ok) {
         const data = (await resp.json()) as Array<{
@@ -699,12 +712,24 @@ export async function fetchAirportMetarAudit(
     await throttleIem();
   }
 
-  const resp = await fetchFn(iemUrl, {
-    headers: {
-      "User-Agent": userAgent,
-      Accept: "text/plain,text/csv,*/*",
-    },
-  });
+  let resp: Response;
+  try {
+    resp = await fetchFn(iemUrl, {
+      headers: {
+        "User-Agent": userAgent,
+        Accept: "text/plain,text/csv,*/*",
+      },
+      signal: createSignal(),
+    });
+  } catch {
+    return classifyMetarObservations(
+      icao,
+      [],
+      windowStartUtc,
+      windowEndUtc,
+      "IEM_ASOS"
+    );
+  }
 
   if (!resp.ok) {
     return classifyMetarObservations(

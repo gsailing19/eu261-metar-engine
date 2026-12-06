@@ -97,8 +97,8 @@ export function getAirport(code: string): AirportRecord | undefined {
   if (normalized.length === 4) {
     return byIcao.get(normalized);
   }
-  // Support inputs like "STN - London Stansted"
-  const prefixMatch = /^([A-Z]{3,4})\b/.exec(normalized);
+  // Support inputs like "STN - London Stansted" or "STN (EGSS)", without matching injection suffixes like "EGSS&evil=1"
+  const prefixMatch = /^([A-Z]{3,4})(?:\s|$)/.exec(normalized);
   if (prefixMatch?.[1]) {
     const p = prefixMatch[1];
     return p.length === 3 ? byIata.get(p) : byIcao.get(p);

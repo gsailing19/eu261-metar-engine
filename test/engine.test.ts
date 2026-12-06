@@ -581,6 +581,22 @@ describe("METAR parser & deterministic weather excuse classifier", () => {
     expect(dual.combinedRiskLevel).toBe("LOW_WEATHER_RISK");
     expect(dual.weatherExcuseCredibility).toBe("HIGHLY_QUESTIONABLE");
   });
+
+  it("rejects malformed airport codes before issuing any upstream METAR request", async () => {
+    let called = false;
+    const guardFetch: typeof fetch = async () => {
+      called = true;
+      return new Response("", { status: 200 });
+    };
+
+    await expect(
+      fetchAirportMetarAudit("EGSS&evil=1", "2025-08-01", { fetchFn: guardFetch, skipThrottle: true })
+    ).rejects.toThrow(/Invalid airport code/i);
+    await expect(
+      fetchAirportMetarAudit("../etc", "2025-08-01", { fetchFn: guardFetch, skipThrottle: true })
+    ).rejects.toThrow(/Invalid airport code/i);
+    expect(called).toBe(false);
+  });
 });
 
 describe("4-Language DIY Compensation Claim Letters (EN / DE / ES / PL)", () => {

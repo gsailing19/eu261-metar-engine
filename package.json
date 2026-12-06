@@ -1,6 +1,6 @@
 {
   "name": "eu261-metar-engine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deterministic EU261, UK261 & Regulation (EU) 2026/2202 flight compensation engine + historical METAR weather excuse verifier + MCP server.",
   "license": "MIT",
   "author": "Cavoko Contributors <hello@cavoko.com>",
