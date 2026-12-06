@@ -1,6 +1,6 @@
 {
   "name": "eu261-metar-engine",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "mcpName": "io.github.gsailing19/eu261-metar-engine",
   "description": "Deterministic EU261, UK261 & Regulation (EU) 2026/2202 flight compensation engine + historical METAR weather excuse verifier + MCP server.",
   "license": "MIT",

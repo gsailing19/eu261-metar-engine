@@ -8,12 +8,12 @@
     "url": "https://github.com/gsailing19/eu261-metar-engine",
     "source": "github"
   },
-  "version": "0.1.2",
+  "version": "0.1.3",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "eu261-metar-engine",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "transport": {
         "type": "stdio"
       }
