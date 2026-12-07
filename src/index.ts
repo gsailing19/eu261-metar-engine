@@ -13,6 +13,7 @@ export * from "./data/limitations.js";
 export * from "./rules.js";
 export * from "./metar.js";
 export * from "./letters.js";
+export * from "./validation.js";
 
 import type {
   CompensationVerdict,

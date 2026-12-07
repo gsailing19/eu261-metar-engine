@@ -9,6 +9,7 @@ import { getAirport } from "./data/airports.js";
 import { resolveAirlineOrFallback } from "./data/airlines.js";
 import { getEc261Limitation } from "./data/limitations.js";
 import { greatCircleDistanceKm } from "./geo.js";
+import { assertValidFlightDate } from "./validation.js";
 
 /**
  * Regulation (EU) 2026/2202:
@@ -20,12 +21,8 @@ import { greatCircleDistanceKm } from "./geo.js";
  */
 export const EU_2026_2202_EFFECTIVE_DATE = "2027-10-23";
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function isEu2026ReformActive(flightDate: string): boolean {
-  if (!DATE_RE.test(flightDate)) {
-    throw new Error(`Invalid flightDate format "${flightDate}". Expected YYYY-MM-DD.`);
-  }
+  assertValidFlightDate(flightDate, "flightDate");
   return flightDate >= EU_2026_2202_EFFECTIVE_DATE;
 }
 
@@ -141,11 +138,7 @@ function tierCodeFor(
 export function evaluateCompensation(
   input: FlightEvaluationInput
 ): CompensationVerdict {
-  if (!DATE_RE.test(input.flightDate)) {
-    throw new Error(
-      `Invalid flightDate "${input.flightDate}". Must be YYYY-MM-DD.`
-    );
-  }
+  assertValidFlightDate(input.flightDate, "flightDate");
 
   const dep = getAirport(input.departureCode);
   if (!dep) {

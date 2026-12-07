@@ -4,6 +4,7 @@ import type {
   DualAirportMetarAudit,
   SupportedLocale,
 } from "./types.js";
+import { sanitizeFlightNumber } from "./validation.js";
 
 function formatRegimeCitation(regime: DiyLetterInput["verdict"]["regime"], locale: SupportedLocale): string {
   if (regime === "UK_261") {
@@ -73,7 +74,7 @@ function formatMetarBlock(audit: DualAirportMetarAudit | undefined, locale: Supp
  */
 export function generateDiyClaimLetter(input: DiyLetterInput): DiyClaimLetter {
   const { locale, verdict, metarAudit, airlineCitedWeather } = input;
-  const flightRef = input.flightNumber?.trim().toUpperCase() || `${verdict.airline.iata}[FLIGHT_NO]`;
+  const flightRef = sanitizeFlightNumber(input.flightNumber) || `${verdict.airline.iata}[FLIGHT_NO]`;
   const symbol = verdict.currency === "GBP" ? "£" : "€";
   const amountStr = `${symbol}${verdict.amount}`;
   const routeStr = `${verdict.departure.iata} (${verdict.departure.icao}) -> ${verdict.arrival.iata} (${verdict.arrival.icao})`;

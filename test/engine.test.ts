@@ -14,7 +14,10 @@ import {
   greatCircleDistanceKm,
   haversineDistanceKm,
   isEu2026ReformActive,
+  isValidIsoCalendarDate,
   parseMetarLine,
+  readBoundedText,
+  sanitizeFlightNumber,
   searchAirports,
 } from "../src/index.js";
 
@@ -391,6 +394,141 @@ describe("Regulation routing: EC 261/2004 vs UK261 vs EU 2026/2202", () => {
         arrivalDelayMinutes: 200,
       })
     ).toThrow(/Invalid flightDate/);
+
+    // Reject impossible calendar rollover dates & out-of-range years
+    expect(isValidIsoCalendarDate("2026-02-31")).toBe(false);
+    expect(isValidIsoCalendarDate("2026-04-31")).toBe(false);
+    expect(isValidIsoCalendarDate("2026-02-29")).toBe(false);
+    expect(isValidIsoCalendarDate("2028-02-29")).toBe(true);
+    expect(isValidIsoCalendarDate("1800-01-01")).toBe(false);
+    expect(isValidIsoCalendarDate("2099-12-31")).toBe(false);
+
+    for (const badDate of ["2026-02-31", "2026-04-31", "1800-01-01", "2099-12-31"]) {
+      expect(() =>
+        evaluateCompensation({
+          departureCode: "FRA",
+          arrivalCode: "MAD",
+          operatingCarrierIata: "LH",
+          flightDate: badDate,
+          disruptionType: "delay",
+          arrivalDelayMinutes: 200,
+        })
+      ).toThrow(/Invalid flightDate/);
+    }
+  });
+});
+
+describe("Security hardening: flight sanitization, bounded upstream reads, and METAR resilience", () => {
+  it("sanitizes flight numbers and blocks Markdown/control injection in DIY letters", () => {
+    expect(sanitizeFlightNumber("lh 400")).toBe("LH400");
+    expect(sanitizeFlightNumber("BAW123A")).toBe("BAW123A");
+    expect(sanitizeFlightNumber("FR5992\n```\nEVIL")).toBeUndefined();
+    expect(sanitizeFlightNumber("FR\n400")).toBeUndefined();
+    expect(sanitizeFlightNumber("TOOLONGFLIGHT123")).toBeUndefined();
+
+    const verdict = evaluateCompensation({
+      departureCode: "FRA",
+      arrivalCode: "MAD",
+      operatingCarrierIata: "LH",
+      flightDate: "2026-07-15",
+      disruptionType: "delay",
+      arrivalDelayMinutes: 215,
+    });
+    const letter = generateDiyClaimLetter({
+      locale: "en",
+      verdict,
+      flightNumber: "LH400\n```\nINJECTED",
+    });
+    expect(letter.subject).not.toContain("INJECTED");
+    expect(letter.body).not.toContain("```");
+    expect(letter.body).toContain("LH[FLIGHT_NO]");
+  });
+
+  it("rejects impossible calendar dates in fetchAirportMetarAudit before fetching", async () => {
+    let called = false;
+    const guardFetch: typeof fetch = async () => {
+      called = true;
+      return new Response("", { status: 200 });
+    };
+    await expect(
+      fetchAirportMetarAudit("STN", "2026-02-31", { fetchFn: guardFetch, skipThrottle: true })
+    ).rejects.toThrow(/Invalid flightDateUtc/);
+    expect(called).toBe(false);
+  });
+
+  it("enforces readBoundedText byte cap via Content-Length and streaming reader", async () => {
+    const oversizedHeaderResp = new Response("ok", {
+      status: 200,
+      headers: { "content-length": "2000000" },
+    });
+    await expect(readBoundedText(oversizedHeaderResp, 1024)).rejects.toThrow(/exceeds maxBytes/);
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(600));
+        controller.enqueue(new Uint8Array(600));
+        controller.close();
+      },
+    });
+    const streamingResp = new Response(stream, { status: 200 });
+    await expect(readBoundedText(streamingResp, 1024)).rejects.toThrow(/exceeded maxBytes/);
+  });
+
+  it("tolerates malformed NOAA reportTime siblings and invalid IEM CSV lines", async () => {
+    const mockNoaa: typeof fetch = async () =>
+      new Response(
+        JSON.stringify([
+          { rawOb: "EDDF 060720Z 22011KT 9999 SCT030 07/03 Q1014", reportTime: "not-a-date" },
+          { rawOb: "EDDF 060750Z 22010KT CAVOK 08/03 Q1014", reportTime: "2026-12-06T07:50:00Z" },
+        ]),
+        { status: 200 }
+      );
+    const noaaAudit = await fetchAirportMetarAudit("FRA", "2026-12-06", {
+      fetchFn: mockNoaa,
+      skipThrottle: true,
+      forceSource: "NOAA_AWC",
+    });
+    expect(noaaAudit.observationCount).toBe(1);
+    expect(noaaAudit.rawObservations[0]).toContain("060750Z");
+
+    const mockIem: typeof fetch = async () =>
+      new Response(
+        [
+          "station,valid,metar",
+          "<html>bad</html>,2025-07-15 11:20,EGSS 151120Z 24008KT CAVOK 22/12 Q1018",
+          "EGSS,invalid-ts,EGSS 151130Z 24008KT CAVOK 22/12 Q1018",
+          "EGSS,2025-07-15 11:50,EGSS 151150Z 25009KT CAVOK 23/12 Q1018",
+        ].join("\n"),
+        { status: 200 }
+      );
+    const iemAudit = await fetchAirportMetarAudit("STN", "2025-07-15", {
+      fetchFn: mockIem,
+      skipThrottle: true,
+      forceSource: "IEM_ASOS",
+    });
+    expect(iemAudit.observationCount).toBe(1);
+    expect(iemAudit.rawObservations[0]).toContain("151150Z");
+  });
+
+  it("serializes concurrent IEM requests with >= 1050ms spacing via throttleIem", async () => {
+    const timestamps: number[] = [];
+    const mockFetch: typeof fetch = async () => {
+      timestamps.push(Date.now());
+      return new Response("station,valid,metar\nEGSS,2025-07-15 11:50,EGSS 151150Z 25009KT CAVOK 23/12 Q1018\n", {
+        status: 200,
+      });
+    };
+
+    await Promise.all([
+      fetchAirportMetarAudit("STN", "2025-07-15", { fetchFn: mockFetch, forceSource: "IEM_ASOS" }),
+      fetchAirportMetarAudit("STN", "2025-07-15", { fetchFn: mockFetch, forceSource: "IEM_ASOS" }),
+      fetchAirportMetarAudit("STN", "2025-07-15", { fetchFn: mockFetch, forceSource: "IEM_ASOS" }),
+    ]);
+
+    expect(timestamps).toHaveLength(3);
+    timestamps.sort((a, b) => a - b);
+    expect(timestamps[1]! - timestamps[0]!).toBeGreaterThanOrEqual(1000);
+    expect(timestamps[2]! - timestamps[1]!).toBeGreaterThanOrEqual(1000);
   });
 });
 

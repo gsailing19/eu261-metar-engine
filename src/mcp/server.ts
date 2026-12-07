@@ -18,6 +18,8 @@ import {
   generateDiyClaimLetter,
   getAirline,
   getAirport,
+  isValidIsoCalendarDate,
+  sanitizeFlightNumber,
   searchAirports,
 } from "../index.js";
 
@@ -51,6 +53,7 @@ export function createEu261McpServer(): McpServer {
       flightDate: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine(isValidIsoCalendarDate, "Invalid calendar date (expected real YYYY-MM-DD)")
         .describe("Flight date in UTC (YYYY-MM-DD)"),
       disruptionType: z
         .enum(["delay", "cancellation", "denied_boarding"])
@@ -125,6 +128,7 @@ export function createEu261McpServer(): McpServer {
       flightDateUtc: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine(isValidIsoCalendarDate, "Invalid calendar date (expected real YYYY-MM-DD)")
         .describe("UTC date (YYYY-MM-DD)"),
       scheduledHourUtc: z
         .number()
@@ -175,8 +179,11 @@ export function createEu261McpServer(): McpServer {
       departureCode: z.string().min(3).max(4),
       arrivalCode: z.string().min(3).max(4),
       operatingCarrierIata: z.string().min(2).max(3),
-      flightDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      flightNumber: z.string().optional(),
+      flightDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine(isValidIsoCalendarDate, "Invalid calendar date (expected real YYYY-MM-DD)"),
+      flightNumber: z.string().max(12).optional(),
       disruptionType: z
         .enum(["delay", "cancellation", "denied_boarding"])
         .default("delay"),
@@ -196,7 +203,7 @@ export function createEu261McpServer(): McpServer {
         const letter = generateDiyClaimLetter({
           locale: args.locale,
           verdict,
-          flightNumber: args.flightNumber,
+          flightNumber: sanitizeFlightNumber(args.flightNumber),
           airlineCitedWeather: args.airlineCitedWeather,
         });
         return {

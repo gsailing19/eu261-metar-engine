@@ -7,6 +7,7 @@ import type {
   WeatherExcuseCredibility,
 } from "./types.js";
 import { getAirport } from "./data/airports.js";
+import { assertValidFlightDate } from "./validation.js";
 
 const DEFAULT_USER_AGENT =
   "Cavoko/0.1 (eu261-metar-engine; +https://cavoko.com)";
@@ -151,7 +152,8 @@ function classifyPhenomenon(token: string): "severe" | "borderline" | "minor" {
  * Pure deterministic parser for a single raw ICAO METAR / SPECI string.
  */
 export function parseMetarLine(raw: string, observedUtc?: string): ParsedMetar {
-  const cleaned = raw.trim().replace(/\s+/g, " ");
+  const bounded = raw.length > 512 ? raw.slice(0, 512) : raw;
+  const cleaned = bounded.trim().replace(/\s+/g, " ");
   // Stop parsing main weather body before RMK / TEMPO / BECMG trend remarks
   const mainBody = cleaned.split(/\b(RMK|TEMPO|BECMG|PROB\d{2})\b/)[0]?.trim() ?? cleaned;
   const tokens = mainBody.split(" ").filter(Boolean);
@@ -518,16 +520,86 @@ export function classifyMetarObservations(
 }
 
 // Polite throttle for Iowa Environmental Mesonet (1 req/sec rule -> 1100ms spacing)
-let lastIemRequestAt = 0;
+let nextIemAllowedAt = 0;
 const MIN_IEM_INTERVAL_MS = 1100;
 
 async function throttleIem(): Promise<void> {
   const now = Date.now();
-  const waitMs = lastIemRequestAt + MIN_IEM_INTERVAL_MS - now;
+  const slotAt = Math.max(now, nextIemAllowedAt);
+  nextIemAllowedAt = slotAt + MIN_IEM_INTERVAL_MS;
+  const waitMs = slotAt - now;
   if (waitMs > 0) {
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  lastIemRequestAt = Date.now();
+}
+
+export const DEFAULT_MAX_RESPONSE_BYTES = 1_048_576;
+
+/**
+ * Streaming byte-bounded Response reader. Checks Content-Length upfront and cancels
+ * the underlying ReadableStream immediately if streamed bytes exceed `maxBytes`.
+ */
+export async function readBoundedText(
+  resp: Response,
+  maxBytes = DEFAULT_MAX_RESPONSE_BYTES
+): Promise<string> {
+  const contentLengthHeader = resp.headers?.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      try {
+        await resp.body?.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+      throw new Error(`Upstream response exceeds maxBytes (${declaredBytes} > ${maxBytes})`);
+    }
+  }
+
+  if (!resp.body || typeof resp.body.getReader !== "function") {
+    const text = await resp.text();
+    const byteLen = new TextEncoder().encode(text).byteLength;
+    if (byteLen > maxBytes) {
+      throw new Error(`Upstream response exceeds maxBytes (${byteLen} > ${maxBytes})`);
+    }
+    return text;
+  }
+
+  const reader = resp.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        throw new Error(`Upstream response exceeded maxBytes (${totalBytes} > ${maxBytes})`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(merged);
 }
 
 export interface FetchMetarOptions {
@@ -547,10 +619,14 @@ export interface FetchMetarOptions {
   timeoutMs?: number;
 }
 
+const MAX_IEM_CSV_ROWS = 500;
+const IEM_STATION_RE = /^[A-Z0-9]{3,4}$/;
+
 function parseIemCsv(csvText: string): Array<{ validUtc: string; raw: string }> {
   const lines = csvText.split(/\r?\n/);
   const out: Array<{ validUtc: string; raw: string }> = [];
   for (const rawLine of lines) {
+    if (out.length >= MAX_IEM_CSV_ROWS) break;
     const line = rawLine.trim();
     if (!line || line.startsWith("#") || line.toLowerCase().startsWith("station,")) {
       continue;
@@ -560,24 +636,25 @@ function parseIemCsv(csvText: string): Array<{ validUtc: string; raw: string }> 
     if (firstComma < 0) continue;
     const secondComma = line.indexOf(",", firstComma + 1);
     if (secondComma < 0) continue;
+    const station = line.slice(0, firstComma).trim().toUpperCase();
+    if (!IEM_STATION_RE.test(station)) continue;
     const valid = line.slice(firstComma + 1, secondComma).trim();
     const metar = line.slice(secondComma + 1).trim();
     if (!metar || metar === "M" || metar.length < 10) continue;
     const iso = valid.includes("T") ? valid : valid.replace(" ", "T") + ":00Z";
+    if (!Number.isFinite(Date.parse(iso))) continue;
     out.push({ validUtc: iso, raw: metar });
   }
   return out;
 }
 
-function buildDateWindow(
+export function buildDateWindow(
   flightDateUtc: string,
   scheduledHourUtc?: number,
   windowHalfHours = 3
 ): { start: Date; end: Date } {
+  assertValidFlightDate(flightDateUtc, "flightDateUtc");
   const base = new Date(`${flightDateUtc}T00:00:00Z`);
-  if (Number.isNaN(base.getTime())) {
-    throw new Error(`Invalid flightDateUtc "${flightDateUtc}". Expected YYYY-MM-DD.`);
-  }
   if (
     scheduledHourUtc !== undefined &&
     Number.isFinite(scheduledHourUtc) &&
@@ -606,6 +683,7 @@ export async function fetchAirportMetarAudit(
   flightDateUtc: string,
   options: FetchMetarOptions = {}
 ): Promise<MetarAuditResult> {
+  assertValidFlightDate(flightDateUtc, "flightDateUtc");
   const ap = getAirport(airportCode);
   const icao = (ap?.icao ?? airportCode.trim().toUpperCase());
   if (!/^[A-Z0-9]{4}$/.test(icao)) {
@@ -645,7 +723,8 @@ export async function fetchAirportMetarAudit(
         signal: createSignal(),
       });
       if (resp.ok) {
-        const data = (await resp.json()) as Array<{
+        const rawJson = await readBoundedText(resp);
+        const data = JSON.parse(rawJson) as Array<{
           rawOb?: string;
           reportTime?: string;
           obsTime?: number;
@@ -653,12 +732,17 @@ export async function fetchAirportMetarAudit(
         if (Array.isArray(data) && data.length > 0) {
           const parsed: ParsedMetar[] = [];
           for (const item of data) {
-            if (!item.rawOb) continue;
-            const obsIso = item.reportTime
-              ? new Date(item.reportTime).toISOString()
-              : item.obsTime
-                ? new Date(item.obsTime * 1000).toISOString()
-                : undefined;
+            if (!item || typeof item.rawOb !== "string" || !item.rawOb.trim()) continue;
+            let obsIso: string | undefined;
+            if (typeof item.reportTime === "string" && item.reportTime.trim()) {
+              const parsedMs = Date.parse(item.reportTime);
+              if (!Number.isFinite(parsedMs)) continue;
+              obsIso = new Date(parsedMs).toISOString();
+            } else if (typeof item.obsTime === "number" && Number.isFinite(item.obsTime)) {
+              const parsedMs = item.obsTime * 1000;
+              if (!Number.isFinite(parsedMs)) continue;
+              obsIso = new Date(parsedMs).toISOString();
+            }
             if (obsIso) {
               const t = Date.parse(obsIso);
               if (t < start.getTime() || t > end.getTime()) continue;
@@ -741,7 +825,18 @@ export async function fetchAirportMetarAudit(
     );
   }
 
-  const csvText = await resp.text();
+  let csvText = "";
+  try {
+    csvText = await readBoundedText(resp);
+  } catch {
+    return classifyMetarObservations(
+      icao,
+      [],
+      windowStartUtc,
+      windowEndUtc,
+      "IEM_ASOS"
+    );
+  }
   const rows = parseIemCsv(csvText);
   const parsed: ParsedMetar[] = [];
 

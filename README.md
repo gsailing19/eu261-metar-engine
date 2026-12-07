@@ -19,6 +19,7 @@
 <p>
   <a href="https://www.npmjs.com/package/eu261-metar-engine"><img src="https://img.shields.io/npm/v/eu261-metar-engine?color=1d4ed8&label=npm" alt="npm version" /></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=eu261-metar-engine"><img src="https://img.shields.io/badge/MCP%20Registry-io.github.gsailing19%2Feu261--metar--engine-0b1324" alt="Official MCP Registry" /></a>
+  <a href="https://glama.ai/mcp/servers/gsailing19/eu261-metar-engine"><img src="https://glama.ai/mcp/servers/gsailing19/eu261-metar-engine/badges/score.svg" alt="eu261-metar-engine MCP server on Glama" /></a>
   <a href="https://github.com/gsailing19/eu261-metar-engine/actions/workflows/ci.yml"><img src="https://github.com/gsailing19/eu261-metar-engine/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-047857" alt="MIT License" /></a>
   <a href="https://cavoko.com"><img src="https://img.shields.io/badge/live%20app-cavoko.com-059669" alt="Live at cavoko.com" /></a>
