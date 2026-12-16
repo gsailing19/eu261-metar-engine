@@ -858,3 +858,33 @@ describe("Live IEM ASOS historical METAR integration test ($0 real network)", ()
     25_000
   );
 });
+
+describe("Official MCP Registry v0.1 server.json & SKILL.md compliance", () => {
+  it("keeps server.json description <= 100 chars, matches mcpName/version, and keeps SKILL.md leak-free", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+    const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
+    const srv = JSON.parse(readFileSync(join(pkgRoot, "server.json"), "utf8"));
+    const skill = readFileSync(join(pkgRoot, "SKILL.md"), "utf8");
+
+    expect(srv.$schema).toBe("https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
+    expect(srv.name).toBe("io.github.gsailing19/eu261-metar-engine");
+    expect(pkg.mcpName).toBe(srv.name);
+    expect(srv.version).toBe(pkg.version);
+    expect(srv.description.length).toBeGreaterThan(0);
+    expect(srv.description.length).toBeLessThanOrEqual(100);
+    expect(srv.packages[0].registryType).toBe("npm");
+    expect(srv.packages[0].identifier).toBe(pkg.name);
+    expect(srv.packages[0].version).toBe(pkg.version);
+    expect(srv.packages[0].transport.type).toBe("stdio");
+
+    expect(skill).toMatch(/^---\nname:\s+eu261-metar-audit\ndescription:/);
+    expect(skill).toContain("2027-10-23");
+    expect(skill).toContain("Regulation (EU) 2026/2202");
+    expect(skill).not.toMatch(/OpenSky|Flightradar24|Schiphol|AeroDataBox/i);
+    expect(skill).not.toMatch(/\/Users\/|\/Volumes\/|gh_agent|GBox/i);
+  });
+});
