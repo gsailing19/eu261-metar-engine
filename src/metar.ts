@@ -48,7 +48,7 @@ const BORDERLINE_PHENOMENA_CODES = [
 const WEATHER_TOKEN_RE =
   /^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)+$/;
 
-const CLOUD_TOKEN_RE = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)(CB|TCU)?$/;
+const CLOUD_TOKEN_RE = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)(CB|TCU|\/\/\/)?$/;
 
 const WIND_TOKEN_RE = /^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)$/;
 
@@ -274,7 +274,11 @@ export function parseMetarLine(raw: string, observedUtc?: string): ParsedMetar {
     if (cloudMatch) {
       const cov = cloudMatch[1] as ParsedCloudLayer["coverage"];
       const altToken = cloudMatch[2]!;
-      const mod = cloudMatch[3] as ParsedCloudLayer["modifier"] | undefined;
+      const rawMod = cloudMatch[3];
+      const mod =
+        rawMod === "CB" || rawMod === "TCU"
+          ? (rawMod as ParsedCloudLayer["modifier"])
+          : undefined;
       if (altToken !== "///") {
         const altitudeFeet = Number(altToken) * 100;
         clouds.push({ coverage: cov, altitudeFeet, modifier: mod });
@@ -283,6 +287,16 @@ export function parseMetarLine(raw: string, observedUtc?: string): ParsedMetar {
         if (!borderlinePhenomena.includes("CB")) borderlinePhenomena.push("CB");
       } else if (mod === "TCU") {
         if (!borderlinePhenomena.includes("TCU")) borderlinePhenomena.push("TCU");
+      }
+      continue;
+    }
+
+    // Standalone convective sensor tokens emitted by AUTO METAR stations (e.g. //////CB, //////TCU)
+    const standaloneConvMatch = /^\/{6}(CB|TCU)$/.exec(token);
+    if (standaloneConvMatch) {
+      const conv = standaloneConvMatch[1]!;
+      if (!borderlinePhenomena.includes(conv)) {
+        borderlinePhenomena.push(conv);
       }
       continue;
     }

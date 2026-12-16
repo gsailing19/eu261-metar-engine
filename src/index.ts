@@ -14,6 +14,7 @@ export * from "./rules.js";
 export * from "./metar.js";
 export * from "./letters.js";
 export * from "./validation.js";
+export * from "./disturbance.js";
 
 import type {
   CompensationVerdict,
